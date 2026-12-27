@@ -4,7 +4,7 @@ Reads Brazilian NF-e invoices from a PDF or a photo, checks the fields in code a
 
 **If you have the invoice's XML, use the XML.** This is for when only the PDF or the photo is left.
 
-Status: early. Only the short test below exists. See the [decisions](docs/decisions.md).
+Status: early. The short test and the study's tools exist; the study has not been run yet. See the [decisions](docs/decisions.md).
 
 ## Short test
 
@@ -33,6 +33,26 @@ uv run invoicegate probe
 ```
 
 The invoices and every raw answer go to `data/probe/`.
+
+## Study
+
+Measures how many errors get past the checks, on 360 fictional invoices as digital PDF, scan and photo. Make the files first (about 520 MB, in `data/study/`):
+
+```bash
+uv run invoicegate study build
+```
+
+To see it work without a model, use a pretend one with planted mistakes. Its numbers say nothing about real models:
+
+```bash
+uv run invoicegate study run --fake
+```
+
+```bash
+uv run invoicegate study report --fake
+```
+
+With Ollama running as above, leave `--fake` out. A stopped run continues where it was. `--group test` uses the 300 test invoices, `--base-url` points to a model on another computer, and `study export` writes the result as JSON.
 
 ## Development
 

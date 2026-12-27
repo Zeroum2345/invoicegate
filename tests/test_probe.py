@@ -8,7 +8,7 @@ import pypdfium2
 import pytest
 import zxingcpp
 
-from invoicegate import extract, probe, synth
+from invoicegate import extract, fake, probe, synth
 from invoicegate.invoice import Invoice, differences, parse_date, parse_number
 
 
@@ -25,15 +25,7 @@ def reply(content, finish="stop"):
 
 
 def printed_json(truth):
-    """A perfect answer in the format asked from the model: only text, empty as ""."""
-    def text(v):
-        if isinstance(v, dict):
-            return {k: text(x) for k, x in v.items()}
-        if isinstance(v, list):
-            return [text(x) for x in v]
-        return f"{v:,.4f}".translate(str.maketrans(",.", ".,")) if isinstance(v, Decimal) else str(v or "")
-
-    return json.dumps(text(truth.model_dump()))
+    return json.loads(fake.answer(truth))["choices"][0]["message"]["content"]
 
 
 @pytest.mark.parametrize("text, value", [
