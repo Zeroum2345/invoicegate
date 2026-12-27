@@ -127,3 +127,30 @@ An invoice goes to review when a rule fails, the two readings disagree, a critic
 - All products share one NCM, one CFOP and one ICMS rate. The study set needs more variety.
 
 **Where the AI got it wrong:** the approved plan took the answer key from the XML and used `tpAmb=2`. Reading the generator's code showed that both would have damaged the test. An unexpected answer format also crashed the reader until a test caught it.
+
+## Stage 0: short test, result (2026-12-27)
+
+`qwen3-vl:8b-instruct` on Marcus's PC (RTX 5070), called from the Mac over the local network. **The first attempt failed. The second, on 10 new invoices, passed with no margin on the items table.**
+
+| | Attempt 1 | Attempt 2, new invoices | Limit |
+|---|---|---|---|
+| Answers that follow the schema | 10 of 10 | 10 of 10 | 10 |
+| Items table right | 5 of 10 | 7 of 10 | 7 |
+| Slowest invoice | 22.9 s | 12.1 s | 60 s |
+
+The three tables counted as wrong in attempt 2 differ only by one accent ("moido" for "moído"). Every number in the ten tables was right.
+
+| Change after attempt 1 | Reason |
+|---|---|
+| The page is sent as two overlapping images, top and bottom | Small print blurred when the page went as one image. On 6 tuning invoices, wrong issuer CNPJs fell from 5 to 1. |
+| The rules for each field are in the prompt, not in the schema | Ollama does not show the schema's descriptions to the model. |
+| An empty field is `""`, never `null` | With `null` allowed, one answer had `null` for every amount. |
+| An empty tax box and a printed 0,00 count as the same amount | The value is the same. This does not affect the items limit. |
+
+The changes were tuned on 6 separate invoices. Attempt 2 used 10 invoices that had not been read before, and ran once.
+
+**Weak point:** the issuer's CNPJ was wrong in 3 of 10 invoices of attempt 2. All three were the recipient's CNPJ, so their check digits were valid and that rule alone would have let them through. The access key was read right in all 10 and contains the issuer's CNPJ, so comparing the two would have flagged all three.
+
+**What this does not show:** all invoices were clean PDFs from one generator. Scans, photos and the second generator are still untested, and 10 invoices are too few for a rate.
+
+**Where the AI got it wrong:** the first prompt was ambiguous about addresses and empty fields, and relied on schema descriptions the model never saw.

@@ -40,7 +40,7 @@ def loaded_model(client, model) -> dict:
         return {}
 
 
-def run(client, model: str, folder: Path) -> bool:
+def run(client, model: str, folder: Path, name: str = "probe") -> bool:
     folder.mkdir(parents=True, exist_ok=True)
     print("Loading the model...", flush=True)
     client.post("chat/completions", json={
@@ -50,7 +50,7 @@ def run(client, model: str, folder: Path) -> bool:
     if loaded.get("context_length", MIN_CONTEXT) < MIN_CONTEXT:
         raise SystemExit(f"Context is {loaded['context_length']} tokens and would cut answers off."
                          " Restart Ollama with OLLAMA_CONTEXT_LENGTH=16384.")
-    for i, invoice in enumerate(synth.probe_set()):
+    for i, invoice in enumerate(synth.probe_set(name)):
         pdf = synth.danfe(invoice.xml)
         (folder / f"{i:02}.pdf").write_bytes(pdf)
         reading = extract.read(client, model, pdf)
@@ -62,7 +62,7 @@ def run(client, model: str, folder: Path) -> bool:
         print(f"{i:02}  {row['seconds']:5.1f} s  items {'right' if row['items'] else 'WRONG'}  {detail}",
               flush=True)
         # Saved after each invoice, so an interruption loses nothing.
-        result = {"model": model, "loaded": loaded, "max_side": extract.MAX_SIDE,
+        result = {"set": name, "model": model, "loaded": loaded, "max_side": extract.MAX_SIDE,
                   "finished_at": time.strftime("%Y-%m-%d %H:%M"), "passed": passes(rows), "rows": rows}
         (folder / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), "utf-8")
     print(f"\nFollow the schema: {sum(r['schema'] for r in rows)} of {len(rows)} (needs all)")

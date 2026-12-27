@@ -25,6 +25,18 @@ def reply(content, finish="stop"):
     })
 
 
+def printed_json(truth):
+    """A perfect answer in the format asked from the model: only text, empty as ""."""
+    def text(v):
+        if isinstance(v, dict):
+            return {k: text(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [text(x) for x in v]
+        return f"{v:,.4f}".translate(str.maketrans(",.", ".,")) if isinstance(v, Decimal) else str(v or "")
+
+    return json.dumps(text(truth.model_dump()))
+
+
 def test_check_digits_with_and_without_letters():
     assert with_digits("000000000001", 2) == "00000000000191"
     assert with_digits("12ABC34501DE", 2) == "12ABC34501DE35"
@@ -67,6 +79,7 @@ def test_differences_name_the_wrong_field_and_ignore_printed_codes():
     truth = synth.make("a").truth
     read = truth.model_copy(deep=True)
     read.items[0].description = f"00123: {truth.items[0].description.upper()} [NCM 48025610]"
+    read.totals.selective_tax = Decimal(0)  # the box is empty on paper
     assert differences(read, truth) == []
     read.totals.icms += 1
     read.items.append(read.items[0])
@@ -79,11 +92,12 @@ def test_read_sends_the_image_and_the_schema():
 
     def answer(request):
         sent.append(json.loads(request.content))
-        return reply(truth.model_dump_json())
+        return reply(printed_json(truth))
 
     reading = extract.read(client(answer), "m", synth.danfe(synth.make("a").xml))
     assert reading.invoice == truth and reading.problem is None
-    assert sent[0]["messages"][1]["content"][0]["image_url"]["url"].startswith("data:image/png;base64,")
+    parts = [p for p in sent[0]["messages"][1]["content"] if p["type"] == "image_url"]
+    assert len(parts) == 2 and all(p["image_url"]["url"].startswith("data:image/png;base64,") for p in parts)
     assert sent[0]["response_format"]["json_schema"]["schema"] == Invoice.model_json_schema()
 
 
@@ -107,7 +121,7 @@ def test_unsupported_files():
 
 
 def test_probe_passes_only_within_the_agreed_limits(tmp_path):
-    answers = iter([None, *(s.truth.model_dump_json() for s in synth.probe_set())])
+    answers = iter([None, *(printed_json(s.truth) for s in synth.probe_set())])
     served = client(lambda r: httpx2.Response(404) if r.method == "GET" else reply(next(answers)))
     assert probe.run(served, "m", tmp_path)
     rows = json.loads((tmp_path / "result.json").read_text("utf-8"))["rows"]
