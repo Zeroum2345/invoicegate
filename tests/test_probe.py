@@ -10,7 +10,6 @@ import zxingcpp
 
 from invoicegate import extract, probe, synth
 from invoicegate.invoice import Invoice, differences, parse_date, parse_number
-from invoicegate.rules import with_digits
 
 
 def client(answer):
@@ -35,11 +34,6 @@ def printed_json(truth):
         return f"{v:,.4f}".translate(str.maketrans(",.", ".,")) if isinstance(v, Decimal) else str(v or "")
 
     return json.dumps(text(truth.model_dump()))
-
-
-def test_check_digits_with_and_without_letters():
-    assert with_digits("000000000001", 2) == "00000000000191"
-    assert with_digits("12ABC34501DE", 2) == "12ABC34501DE35"
 
 
 @pytest.mark.parametrize("text, value", [

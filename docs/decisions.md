@@ -154,3 +154,26 @@ The changes were tuned on 6 separate invoices. Attempt 2 used 10 invoices that h
 **What this does not show:** all invoices were clean PDFs from one generator. Scans, photos and the second generator are still untested, and 10 invoices are too few for a rate.
 
 **Where the AI got it wrong:** the first prompt was ambiguous about addresses and empty fields, and relied on schema descriptions the model never saw.
+
+## Stage 1.1: rules in code (2026-12-27)
+
+| Decision | Alternatives | Reason |
+|---|---|---|
+| A missing field is not a rule failure | Report it here too | It is a reason of its own, decided when routing. |
+| The printed total may include the new taxes or not; both are accepted | Require one of them | The new layout allows both and does not say which one is printed. |
+| Item totals allow one cent plus the rounding of a 4-decimal unit price | One cent only | The XML can hold more decimals than the paper shows. |
+| CNPJs and CPFs made of one repeated character are refused | Trust the arithmetic | 000... and 111... have valid check digits. |
+
+**Checked on the model's 20 real answers** from the short test, leaving out addresses and descriptions: the rules flagged all 11 invoices that had a wrong field and none of the 9 that were right. The sample is small and has only clean PDFs, so this is not a rate.
+
+**What no rule sees:**
+- The day of the issue date: the key holds only the year and the month.
+- ICMS base and value, and each of CBS, IBS and selective tax, when the total still adds up.
+- Two amounts swapped with the same effect on the total, such as freight and insurance.
+- Names, addresses and descriptions.
+- About 1.6% of single wrong digits in the access key pass its check digit (280 of 17,600 simulated). Some of them are still caught by the comparison with other fields.
+
+**Known limit:** the total does not know about less common amounts, such as import tax or FCP. Those invoices go to review.
+
+- **Marcus:** asked for this step alone.
+- **AI:** wrote the tests first, then the rules. The decisions above were made while building.
