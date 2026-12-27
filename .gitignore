@@ -1,0 +1,10 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+*.db
+!studies/**/*.db
+*.db-journal
+data/
+node_modules/
+dist/

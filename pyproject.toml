@@ -1,0 +1,30 @@
+[project]
+name = "invoicegate"
+version = "0.1.0"
+description = "Reads Brazilian NF-e invoices from PDFs and photos, checks them in code and measures the errors that get through."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+    "httpx2>=2.18.2",
+    "pillow>=13.0.0",
+    "pydantic>=2.14.4",
+    "pypdfium2>=5.16.1",
+    "zxing-cpp>=3.2.2",
+]
+
+[project.scripts]
+invoicegate = "invoicegate.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "brazilfiscalreport",
+    "pytest>=9.2.0",
+]
+
+[tool.uv.sources]
+brazilfiscalreport = { git = "https://github.com/Engenere/BrazilFiscalReport", rev = "297652252d0198ff34e01a857518d5b96c791b03" }

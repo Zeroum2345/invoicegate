@@ -1,0 +1,129 @@
+# Decisions
+
+## Planning interview (2026-12-27)
+
+This records what was agreed before building, who decided it, and what is still unverified.
+
+**What invoicegate is:** a tool a company runs on its own machine. It reads a DANFE (the printed form of a Brazilian NF-e invoice) from a PDF or a photo, checks the fields in code, and sends only the doubtful invoices to a person.
+
+**What sets it apart:** it measures how many errors get past the automatic checks, and how many each layer of checks prevents.
+
+### Purpose and scope
+
+"Marcus" means he set it himself. "Accepted" means the AI recommended it and Marcus agreed.
+
+| Decision | Alternatives | Reason | Decided by |
+|---|---|---|---|
+| Portfolio project; it is not a prototype for the author's company | Serve both | A prototype would bring customer invoices, login and integrations. The company can reuse it later. | Accepted |
+| The study is the main point, and the tool must also be useful to companies | A study alone | Marcus did not want just an experiment. | Marcus, changing the recommendation |
+| Only NF-e, stating up front "if you have the XML, use the XML" | Add NFS-e or NFC-e for expense claims | Issuers must send the XML or offer it for download, so the tool is for what is left. The XML also gives an exact answer key. | Accepted |
+| The company runs it locally, uploads its own files and exports CSV or JSON | Login, several users, ERP integration | It does a real job, and invoices stay on the machine. | Accepted |
+| Line items are included: description, quantity, unit price and total | Header and totals only | The sum of the items is one of the best checks. | Accepted |
+| One-page invoices only | Several pages | Keeps the first version small. | Accepted |
+| The new DANFE layout (NT 2026.010) is the main one; the old one is part of the test | One layout | Old invoices stay in circulation. | Accepted |
+| IBS and CBS are read only in the totals | Read them for each item as well | Limits the number of fields. | Accepted |
+| No spending, except one final comparison with a strong model, up to US$ 10, on synthetic invoices only | Zero, or paid use throughout | Without it, a limit of the method looks the same as a limit of a small model. Marcus sees an estimate first. | Accepted |
+| No deadline: as fast as possible, without rushing | A fixed date | Each delivery must be worth publishing alone. | Marcus |
+
+**Out of scope:** NFS-e, NFC-e, login, ERP integration, Sefaz queries, highlighting where each field was read, and uploads in the public demo.
+
+### Reading and routing
+
+| Decision | Alternatives | Reason | Decided by |
+|---|---|---|---|
+| Start with a local vision model, `qwen3-vl:8b-instruct` | `qwen3-vl:8b`; OCR plus a text model | On Ollama, `8b` is the thinking variant. Structured output with thinking models has had bugs, reported for other Qwen models. | Accepted |
+| A second reading without AI: the text inside digital PDFs, and the barcode | Rules only | The access key does not contain the day or the total, and no rule checks names. | Accepted |
+| Fixed, explainable routing rules | The model's own confidence | A person can see why an invoice was stopped. | Accepted |
+| A field nothing could check is marked "not checked" and does not block approval | Send all of them to review | The study shows how many errors pass this way. | Accepted |
+| A model failure never approves an invoice: one retry, then review | Drop it or approve it | A failure must stay visible. | Accepted |
+| Refuse documents that are not NF-e or have several pages; warn about a repeated access key | Try to read everything | Avoids unsupported results and paying the same invoice twice. | Accepted |
+
+An invoice goes to review when a rule fails, the two readings disagree, a critical field is missing, or it is a photo with an unreadable barcode.
+
+### Measurement
+
+| Decision | Alternatives | Reason | Decided by |
+|---|---|---|---|
+| Always publish escaped errors together with the review rate | Escaped errors alone | Sending everything to review would bring escaped errors to zero. | Accepted |
+| The main number counts critical fields only: access key, CNPJ or CPF, number, series, date, total and taxes | Count every field the same | A wrong total matters more than a typo in an address. Other fields are reported separately. | Accepted |
+| Compare three levels: no checks, rules, rules plus second reading | One final number | Shows what each layer is worth. | Accepted |
+| About 60 tuning invoices and 300 test invoices, each as digital PDF, scan and simulated photo | A smaller test | With zero errors in 300 approved invoices, the real rate could still be about 1%. | Accepted |
+| Margins computed per invoice, with results separated by format | Treat the 900 readings as independent | The three versions of an invoice are related. | Accepted |
+| Rules and prompt are frozen before the test set is opened | Keep adjusting | Otherwise the test measures the tuning. | Accepted |
+| Synthetic invoices only | Real invoices | Marcus believes he has none. | Marcus |
+| A second generator (`sped-da`), used only in the test set | BrazilFiscalReport alone | Shows whether the result holds on a design not used for tuning. | Accepted |
+| About 30 printed synthetic invoices photographed with a phone, reported as a separate group | Simulated photos only | Shadows, folds and angles are real. The group is too small for a precise rate. | Accepted |
+| Sampled audit: a person checks some approved invoices, 5% by default | Show the metric only in the study | A company has no answer key. This estimates its escaped errors, with a margin, and says when the sample is too small. | Accepted |
+| A poor final result is published too | Publish only a good one | The aim is to measure. | Accepted |
+
+**Limit:** the study cannot promise the same performance on real invoices, and the README must say so.
+
+### Data, installation and demo
+
+| Decision | Alternatives | Reason | Decided by |
+|---|---|---|---|
+| SQLite and a local folder, with a button that deletes the invoice and its file | Hosted storage | Invoices hold company and personal data. | Accepted |
+| The server accepts connections from the same machine only | Open to the network | There is no login. | Accepted |
+| Install with `uv` and Ollama | Docker | Fewer things to install. | Accepted |
+| The model address can be changed, with a warning that an external service would receive the invoices | Local only | Allows the final comparison and machines without a GPU. | Accepted |
+| Static demo with about 12 synthetic invoices, including escaped errors | Uploads in the demo | No server, no keys and no real invoices. | Accepted |
+| Editing with new validation only in the installed version | Rewrite the rules in TypeScript | Two copies of the rules would drift apart. | Accepted |
+
+### Order of work
+
+0. **Short test:** 10 invoices on the target PC. Continue with the vision model if all 10 answers follow the schema, the items table is right in at least 7, and each invoice takes up to 60 seconds. Otherwise, try OCR plus a text model. These limits are a judgment, not a standard.
+1. **Study**, from the command line.
+2. **Tool:** API, upload, review screen, audit and export.
+3. **Showcase:** demo, paid comparison and README in English and Portuguese.
+
+### Facts checked on 2026-12-27
+
+- The first alphanumeric CNPJ was issued on 2026-07-31 ([Agência Gov](https://agenciagov.ebc.com.br/noticias/202607/receita-federal-gera-o-primeiro-cnpj-em-formato-alfanumerico), seen in search results).
+- The access key accepts letters in the CNPJ part, and its check digit uses the ASCII code minus 48 ([NT Conjunta 2025.001](https://www.reformatributaria.com/wp-content/uploads/2025/05/CNPJ-alfanumerico.pdf), v1.00, 2025-04-25, section 5).
+- Issuers must send the XML or offer it for download; a recipient that cannot issue NF-e may keep the DANFE instead ([Ajuste SINIEF 07/05](https://www.confaz.fazenda.gov.br/legislacao/ajustes/2005/AJ_007_05), clauses 7 and 10; read through a summary, not word for word).
+- `qwen3-vl:8b` accepts images, takes 6.2 GB and is Apache 2.0 ([Ollama](https://ollama.com/library/qwen3-vl:8b)). It has the same digest as `8b-thinking` ([tags](https://ollama.com/library/qwen3-vl/tags)).
+- [BrazilFiscalReport](https://github.com/Engenere/BrazilFiscalReport) v1.7.0 is LGPL-3.0 and prints both layouts. The old one is marked for removal, so the version must be pinned.
+- [sped-da](https://github.com/nfephp-org/sped-da) prints both layouts and offers LGPL, GPL or MIT.
+
+### Still to verify
+
+- The official start date of the new DANFE layout. [Tax360](https://www.tax360.com.br/conteudo/nt-nfe-2026-010-v100-danfe-rtc) says v1.10 moved it from 2026-12-01 to "until January 2027"; the official portal could not be opened.
+- Whether both generators print a CNPJ with letters correctly.
+- Speed, memory use and structured output of the model on the RTX 5070, with an explicit context size.
+- Whether `zxing-cpp` reads the DANFE barcode, in both the numeric and the alphanumeric form.
+- Whether a [similar project](https://blog.devgenius.io/i-built-a-vision-ai-that-reads-brazilian-boletos-and-invoices-and-code-that-checks-every-digit-it-22b4b8ce2cc2) already measures escaped errors; the page blocked access.
+
+### Who did what
+
+- **Marcus:** wrote the original plan, asked to be questioned on it, required a tool companies can use, set the pace, and approved every decision above.
+- **AI:** checked the sources, questioned the plan and recommended the decisions marked "Accepted".
+
+**Skill:** `grilling` organized the interview into three rounds.
+
+## Stage 0: short test, preparation (2026-12-27)
+
+| Decision | Alternatives | Reason | Decided by |
+|---|---|---|---|
+| The screen will be in Portuguese and English; code and documents in English | One language | It serves Brazilian companies and foreign recruiters. | Marcus |
+| New code and a visual identity of its own, not based on Marcus's earlier project | Reuse its design system | Marcus wants this to be a new project. | Marcus |
+| Use the `hallmark` skill for the interface, and `astryx` if it fits | Neither | Asked for by Marcus; `astryx` is evaluated before we write our own components. | Marcus |
+| The answer key holds what is printed, not what the XML says | Take it from the XML, as first planned | In the new layout the printed total can include IBS and CBS and differ from `vNF`. | AI, while building |
+| An unreadable barcode also sends scanned PDFs to review, not only photos | Photos only | Neither has a second reading left. | Accepted with the plan |
+| The model copies the printed text and the code converts it | Ask the model for numbers and dates | Conversion is then testable and always the same. | AI, while building |
+| Fictional invoices have no authorization protocol | Mark them as a test environment (`tpAmb=2`) | Both print "SEM VALOR FISCAL", but `tpAmb=2` replaces the recipient's name with a fixed text. | AI, while building |
+| Fictional CNPJs use branch 9000 and up | Any valid number | Makes a match with a real company very unlikely. | AI, while building |
+| BrazilFiscalReport is pinned to the commit of v1.7.0 | Version 1.6.0 from PyPI | 1.7.0 follows NT 2026.010 v1.10 and was not on PyPI yet. | AI, while building |
+
+### What was checked
+
+- `zxing-cpp` read the barcode of all 10 fictional invoices, rendered from the PDF, with and without letters in the CNPJ. Photos are not tested yet.
+- BrazilFiscalReport prints a CNPJ with letters correctly. `sped-da` is not tested yet.
+- Ollama 0.40.26 accepted the invoice schema through the OpenAI-style API, with a text model. The vision model is not tested yet.
+- According to [Tax360](https://www.tax360.com.br/conteudo/nt-nfe-2026-010-v110-danfe-rtc), v1.10 of NT 2026.010 makes the printed total the final price with the new taxes, and lets printed prices differ from the XML. The official PDF could not be opened, so this is secondhand.
+
+### Known limits
+
+- The "SEM VALOR FISCAL" watermark crosses some fields, which real invoices do not have. It can make reading harder than in real use.
+- All products share one NCM, one CFOP and one ICMS rate. The study set needs more variety.
+
+**Where the AI got it wrong:** the approved plan took the answer key from the XML and used `tpAmb=2`. Reading the generator's code showed that both would have damaged the test. An unexpected answer format also crashed the reader until a test caught it.
