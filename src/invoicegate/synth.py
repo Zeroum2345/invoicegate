@@ -202,7 +202,10 @@ def danfe(xml: str) -> bytes:
     return bytes(Danfe(xml=xml).output())
 
 
-def probe_set() -> list[Synthetic]:
-    """10 invoices: 2 with letters in the CNPJ, 2 in the old layout, 2 with taxes in the total."""
+def probe_set(name: str = "probe") -> list[Synthetic]:
+    """10 invoices: 2 with letters in the CNPJ, 2 in the old layout, 2 with taxes in the total.
+
+    Each name gives other invoices. After adjusting the prompt, test on a name never used before.
+    """
     kinds = [{}] * 4 + [{"letters": True}] * 2 + [{"new_layout": False}] * 2 + [{"tax_on_top": True}] * 2
-    return [make(f"probe-{i}", **kind) for i, kind in enumerate(kinds)]
+    return [make(f"{name}-{i}", **kind) for i, kind in enumerate(kinds)]

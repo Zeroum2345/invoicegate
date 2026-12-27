@@ -5,7 +5,7 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Annotated
 
-from pydantic import BaseModel, BeforeValidator, Field, WithJsonSchema
+from pydantic import BaseModel, BeforeValidator, WithJsonSchema
 
 
 def parse_number(value):
@@ -48,8 +48,9 @@ def parse_text(value):
     return " ".join(str(value).split()) or None if value is not None else None
 
 
-# The model always answers with the printed text, never with a converted value.
-PRINTED = WithJsonSchema({"anyOf": [{"type": "string"}, {"type": "null"}]})
+# The model always answers with the printed text, never with a converted value. Empty is "":
+# when null was allowed, the model once answered null for every amount of an invoice.
+PRINTED = WithJsonSchema({"type": "string"})
 Number = Annotated[Decimal | None, BeforeValidator(parse_number), PRINTED]
 Day = Annotated[date | None, BeforeValidator(parse_date), PRINTED]
 Code = Annotated[str | None, BeforeValidator(parse_code), PRINTED]
@@ -58,46 +59,46 @@ Text = Annotated[str | None, BeforeValidator(parse_text), PRINTED]
 
 
 class Party(BaseModel):
-    name: Text = Field(description="Nome / razão social")
-    tax_id: Code = Field(description="CNPJ ou CPF")
-    address: Text = Field(description="Logradouro e número, sem bairro")
-    city: Text = Field(description="Município")
-    state: Text = Field(description="UF, duas letras")
+    name: Text
+    tax_id: Code
+    address: Text
+    city: Text
+    state: Text
 
 
 class Totals(BaseModel):
-    products: Number = Field(description="VALOR TOTAL DOS PRODUTOS")
-    freight: Number = Field(description="VALOR DO FRETE")
-    insurance: Number = Field(description="VALOR DO SEGURO")
-    discount: Number = Field(description="DESCONTO")
-    other: Number = Field(description="OUTRAS DESPESAS ACESSÓRIAS")
-    icms_base: Number = Field(description="BASE DE CÁLCULO DO ICMS")
-    icms: Number = Field(description="VALOR DO ICMS")
-    icms_st: Number = Field(description="VALOR DO ICMS ST (substituição)")
-    ipi: Number = Field(description="VALOR DO IPI")
-    cbs: Number = Field(description="VALOR DA CBS; null se o campo não existir")
-    ibs_state: Number = Field(description="VALOR DO IBS UF; null se o campo não existir")
-    ibs_city: Number = Field(description="VALOR DO IBS MUNICÍPIO; null se o campo não existir")
-    selective_tax: Number = Field(description="VALOR DO IMPOSTO SELETIVO; null se não existir")
-    total: Number = Field(description="VALOR TOTAL DA NOTA")
+    products: Number
+    freight: Number
+    insurance: Number
+    discount: Number
+    other: Number
+    icms_base: Number
+    icms: Number
+    icms_st: Number
+    ipi: Number
+    cbs: Number
+    ibs_state: Number
+    ibs_city: Number
+    selective_tax: Number
+    total: Number
 
 
 class Item(BaseModel):
-    description: Text = Field(description="Descrição do produto, sem o código antes dela e sem os códigos entre colchetes")
-    quantity: Number = Field(description="Quantidade")
-    unit_price: Number = Field(description="Valor unitário")
-    total: Number = Field(description="Valor total do item")
+    description: Text
+    quantity: Number
+    unit_price: Number
+    total: Number
 
 
 class Invoice(BaseModel):
-    access_key: Code = Field(description="CHAVE DE ACESSO, 44 caracteres")
-    number: Integer = Field(description="Número da nota (Nº)")
-    series: Integer = Field(description="Série")
-    issue_date: Day = Field(description="Data da emissão, DD/MM/AAAA")
-    issuer: Party = Field(description="Emitente, no topo da nota")
-    recipient: Party = Field(description="Destinatário / remetente")
+    access_key: Code
+    number: Integer
+    series: Integer
+    issue_date: Day
+    issuer: Party
+    recipient: Party
     totals: Totals
-    items: list[Item] = Field(description="Todas as linhas de produtos, na ordem impressa")
+    items: list[Item]
 
 
 def comparable(value):
@@ -115,7 +116,8 @@ def differences(read: Invoice, truth: Invoice) -> list[str]:
         if isinstance(value, dict | list):
             pairs = value.items() if isinstance(value, dict) else enumerate(value)
             return {k: v for key, item in pairs for k, v in flat(item, f"{path}.{key}").items()}
-        return {path[1:]: comparable(value)}
+        # An empty tax box and a printed 0,00 are the same amount.
+        return {path[1:]: value or 0 if path.startswith(".totals.") else comparable(value)}
 
     a, b = flat(read.model_dump()), flat(truth.model_dump())
     return [path for path in b | a if path not in a or path not in b or a[path] != b[path]]

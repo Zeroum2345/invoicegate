@@ -12,14 +12,28 @@ from pydantic import ValidationError
 
 from .invoice import Invoice
 
-MAX_SIDE = 2200  # pixels of the long side: about 190 dpi for A4
+MAX_SIDE = 2500  # pixels of the long side: about 215 dpi for A4
+# The model shrinks a whole page until small print blurs, so it gets the top and the bottom apart.
+# They overlap to never cut a line of the items table in both.
+TOP, BOTTOM = (0, 0.55), (0.42, 1)
 MAX_OUTPUT_TOKENS = 4000
 
+# Ollama does not show the schema to the model, so the rules for each field are here.
 PROMPT = """Você transcreve notas fiscais brasileiras (DANFE de NF-e).
-Copie cada campo exatamente como está impresso, com pontos e vírgulas. Não calcule, não corrija e não complete nada.
-Se um campo estiver vazio, ilegível ou não existir, responda null. Um valor impresso como 0,00 não é vazio.
-O emitente é a empresa do topo da nota. Ignore a marca d'água e o canhoto de recebimento.
-Em cada item, quantidade, valor unitário e valor total vêm das colunas do produto, não das colunas de impostos."""
+A nota vem em duas imagens: a parte de cima e a parte de baixo, com uma faixa repetida entre elas. Não repita itens.
+Copie cada campo exatamente como está impresso. Não calcule, não corrija e não complete nada.
+Mantenha a vírgula decimal e todas as casas: se está impresso 5,0000, responda "5,0000", nunca "5.000".
+Se um campo estiver vazio, ilegível ou não existir na nota, responda "". Um valor impresso como 0,00 não é vazio.
+Ignore a marca d'água e o canhoto de recebimento.
+
+Campos:
+- issuer: a empresa do topo da nota. O tax_id dela fica no quadro CNPJ / CPF acima do bloco DESTINATÁRIO / REMETENTE.
+- recipient: a empresa dentro do bloco DESTINATÁRIO / REMETENTE.
+- tax_id: o CNPJ pode ter letras.
+- address: somente rua e número, como em "Rua Exemplo, 123". Nunca inclua bairro, cidade, UF ou CEP.
+- cbs, ibs_state, ibs_city, selective_tax: ficam no bloco TOTAL DO IBS / CBS / IS. Notas antigas não têm esse bloco; nelas, responda "".
+- items: quantidade, valor unitário e valor total vêm das colunas do produto, não das colunas de impostos.
+- description: somente o nome do produto, sem o código antes dele e sem o texto entre colchetes."""
 
 
 class Unsupported(Exception):
@@ -54,16 +68,22 @@ def open_image(data: bytes) -> Image.Image:
     return image
 
 
-def build_request(model: str, image: Image.Image) -> dict:
+def image_part(image: Image.Image, start: float, end: float) -> dict:
+    """The strip of the page between two heights, from 0 to 1."""
     buffer = io.BytesIO()
-    image.save(buffer, "PNG")
+    image.crop((0, int(image.height * start), image.width, int(image.height * end))).save(buffer, "PNG")
     url = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+    return {"type": "image_url", "image_url": {"url": url}}
+
+
+def build_request(model: str, image: Image.Image) -> dict:
     return {
         "model": model,
         "messages": [
             {"role": "system", "content": PROMPT},
             {"role": "user", "content": [
-                {"type": "image_url", "image_url": {"url": url}},
+                image_part(image, *TOP),
+                image_part(image, *BOTTOM),
                 {"type": "text", "text": "Transcreva esta nota."},
             ]},
         ],

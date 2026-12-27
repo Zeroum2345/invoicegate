@@ -8,7 +8,7 @@ Status: early. Only the short test below exists. See the [decisions](docs/decisi
 
 ## Short test
 
-Reads 10 fictional invoices with a local vision model and says whether it is good enough to build on. It needs [Git](https://git-scm.com), [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com), and downloads a 6.2 GB model.
+Reads 10 fictional invoices with a local vision model and says whether it is good enough to build on. It needs [Git](https://git-scm.com), [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com), and downloads a 6.2 GB model. The model passed it once, with no margin: see the [result](docs/decisions.md#stage-0-short-test-result-2026-12-27).
 
 Quit Ollama if it is already running, then start it with a larger context. On Windows (PowerShell):
 
