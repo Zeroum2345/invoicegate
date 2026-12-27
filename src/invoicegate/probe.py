@@ -40,16 +40,22 @@ def loaded_model(client, model) -> dict:
         return {}
 
 
-def run(client, model: str, folder: Path, name: str = "probe") -> bool:
-    folder.mkdir(parents=True, exist_ok=True)
+def load(client, model: str) -> dict:
+    """Load the model before timing anything, and refuse a context that would cut answers off."""
     print("Loading the model...", flush=True)
     client.post("chat/completions", json={
         "model": model, "messages": [{"role": "user", "content": "ok"}], "max_tokens": 1,
     }).raise_for_status()
-    rows, loaded = [], loaded_model(client, model)
+    loaded = loaded_model(client, model)
     if loaded.get("context_length", MIN_CONTEXT) < MIN_CONTEXT:
         raise SystemExit(f"Context is {loaded['context_length']} tokens and would cut answers off."
                          " Restart Ollama with OLLAMA_CONTEXT_LENGTH=16384.")
+    return loaded
+
+
+def run(client, model: str, folder: Path, name: str = "probe") -> bool:
+    folder.mkdir(parents=True, exist_ok=True)
+    rows, loaded = [], load(client, model)
     for i, invoice in enumerate(synth.probe_set(name)):
         pdf = synth.danfe(invoice.xml)
         (folder / f"{i:02}.pdf").write_bytes(pdf)

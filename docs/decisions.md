@@ -177,3 +177,46 @@ The changes were tuned on 6 separate invoices. Attempt 2 used 10 invoices that h
 
 - **Marcus:** asked for this step alone.
 - **AI:** wrote the tests first, then the rules. The decisions above were made while building.
+
+## Stage 1.2: second reading and routing (2026-12-27)
+
+| Decision | Alternatives | Reason |
+|---|---|---|
+| An unreadable barcode sends scanned PDFs to review, not only photos | Photos only, as first agreed | Neither has a text layer, so both would go without a second reading. |
+| Any disagreement goes to review, even in a description | Critical fields only | It was the agreed rule. It costs reviews: in the short test, 3 of 10 invoices would go to a person only for one accent. To be judged with the tuning invoices. |
+| The barcode is tried at five sizes, and its key must pass the key's own check digit | One size; trust the barcode's check digit | One size read about half of the scans. In one of 360 scans the reader returned a wrong key that had passed the barcode's check digit. |
+
+**Known limit:** the text check asks if a value is printed somewhere, not if it is in the right box. Two swapped fields pass it.
+
+## Stage 1.3: the invoices (2026-12-27)
+
+60 invoices for tuning and 300 for the test, each as a digital PDF, a scan and a photo: 1,080 files. In the test, 60 have a CNPJ with letters, 75 use the old layout and 60 were printed by sped-da.
+
+| Decision | Alternatives | Reason |
+|---|---|---|
+| Invoices vary more: tax rates, ICMS ST, exempt items, small-company regime, CPF recipients, up to 14 items | Keep the short test's invoices | Those were too alike. The sets of the short test changed too, so its old answers cannot be graded again. |
+| The answer key and the 60 sped-da PDFs are in Git; the other files are made by a command | Everything in Git | The files take about 520 MB, and the same code makes them again. |
+| sped-da invoices never print a total that includes the new taxes | Force it | sped-da 1.2.1 always prints the XML's `vNF`. |
+| Scans are 200 or 300 dpi; photos have tilt, shadow, blur, noise and compression | Real devices only | It can be repeated from a seed. 30 real phone photos come later as a separate group. |
+
+**Checked on all files:** each has one page, all say "SEM VALOR FISCAL", and the right answer passes every check in all 360 digital PDFs. The barcode was read in 360 of 360 digital PDFs, 290 of 360 scans and 216 of 360 photos. The others can only go to review, which puts a floor under the review rate: about 19% for scans and 40% for photos.
+
+**Weak point: CNPJs with letters.** Letters make the bars thinner. The barcode was read in 36 of 72 scans and only 6 of 72 photos of those invoices, against 254 of 288 and 210 of 288 of the others. Almost every photo of an invoice with letters will go to a person.
+
+## Stage 1.4: run and report (2026-12-27)
+
+| Decision | Alternatives | Reason |
+|---|---|---|
+| Raw answers, text layer and barcode are stored; grading happens in the report | Store the grades | Rules can change without calling the model again. |
+| A server failure is not saved, and three in a row stop the run | Count it as a model error | It says nothing about the model. The next run tries the file again. |
+| An unusable answer is asked once more, with a little randomness | Same request again | At temperature 0 the same answer would come back. |
+| "Escaped" is the share of **approved** invoices with a wrong critical field | Share of all invoices | It is the risk for whoever trusts an approval. The review rate is always beside it. |
+
+The report was checked with a pretend model that makes known mistakes: it must return exactly the planted counts.
+
+**First look at the real model on scans and photos** (6 tuning invoices, 18 files): all 18 answers followed the schema, in at most 13 s. The issuer's CNPJ was wrong in 8 of 18. No critical error got past the rules. This is far too small for a rate.
+
+**Where the AI got it wrong:** it wrote that a wrong barcode was "very unlikely" and found one when checking every file.
+
+- **Marcus:** asked for these three steps, and to stop before the real run.
+- **AI:** made the decisions above while building.

@@ -101,6 +101,26 @@ class Invoice(BaseModel):
     items: list[Item]
 
 
+# An error here is what the study counts as escaped. The other fields are reported apart.
+CRITICAL = (
+    "access_key", "number", "series", "issue_date", "issuer.tax_id", "recipient.tax_id", "totals.icms",
+    "totals.icms_st", "totals.ipi", "totals.cbs", "totals.ibs_state", "totals.ibs_city",
+    "totals.selective_tax", "totals.total",
+)
+# Old invoices do not have these, and companies under some tax regimes leave them empty.
+MAY_BE_EMPTY = ("totals.cbs", "totals.ibs_state", "totals.ibs_city", "totals.selective_tax")
+
+
+def flat(value, path="") -> dict:
+    """{'totals.icms': ..., 'items.0.total': ...}"""
+    if isinstance(value, BaseModel):
+        value = value.model_dump()
+    if isinstance(value, dict | list):
+        pairs = value.items() if isinstance(value, dict) else enumerate(value)
+        return {k: v for key, item in pairs for k, v in flat(item, f"{path}.{key}").items()}
+    return {path[1:]: value}
+
+
 def comparable(value):
     """Form used to compare a reading with the answer key."""
     if isinstance(value, str):
@@ -112,12 +132,10 @@ def comparable(value):
 def differences(read: Invoice, truth: Invoice) -> list[str]:
     """Paths of the fields that do not match, such as 'totals.icms' or 'items.0.total'."""
 
-    def flat(value, path=""):
-        if isinstance(value, dict | list):
-            pairs = value.items() if isinstance(value, dict) else enumerate(value)
-            return {k: v for key, item in pairs for k, v in flat(item, f"{path}.{key}").items()}
+    def ready(invoice):
         # An empty tax box and a printed 0,00 are the same amount.
-        return {path[1:]: value or 0 if path.startswith(".totals.") else comparable(value)}
+        return {path: value or 0 if path.startswith("totals.") else comparable(value)
+                for path, value in flat(invoice).items()}
 
-    a, b = flat(read.model_dump()), flat(truth.model_dump())
+    a, b = ready(read), ready(truth)
     return [path for path in b | a if path not in a or path not in b or a[path] != b[path]]

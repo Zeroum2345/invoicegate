@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from .invoice import Invoice
 
+KEY = re.compile(r"[0-9]{6}[0-9A-Z]{12}[0-9]{26}")
 CENT = Decimal("0.01")
 UNIT_PRICE_ROUNDING = Decimal("0.00005")  # the DANFE shows 4 decimals, the XML may have more
 STATES = {
@@ -56,7 +57,7 @@ def check_key(invoice: Invoice):
     key = invoice.access_key
     if key is None:
         return
-    if not re.fullmatch(r"[0-9]{6}[0-9A-Z]{12}[0-9]{26}", key):
+    if not KEY.fullmatch(key):
         yield Failure("key_format", "access_key", key)
         return
     if with_digits(key[:43], 1) != key:
@@ -106,3 +107,19 @@ def check_amounts(invoice: Invoice):
         with_new_taxes = total + add(t.cbs, t.ibs_state, t.ibs_city, t.selective_tax)
         if min(abs(total - t.total), abs(with_new_taxes - t.total)) > CENT:
             yield Failure("invoice_total", "totals.total", str(t.total), str(total))
+
+
+def covered(invoice: Invoice) -> set[str]:
+    """Fields that some rule compares with other data. The day of the date and most taxes are not."""
+    t, fields = invoice.totals, set()
+    if invoice.access_key:
+        fields |= {"access_key", "issuer.state", "issuer.tax_id", "series", "number"}
+    if invoice.recipient.tax_id:
+        fields.add("recipient.tax_id")
+    for i, item in enumerate(invoice.items):
+        if None not in (item.quantity, item.unit_price, item.total):
+            fields |= {f"items.{i}.{name}" for name in ("quantity", "unit_price", "total")}
+    if None not in (t.products, t.total):
+        fields |= {f"totals.{name}" for name in
+                   ("products", "freight", "insurance", "discount", "other", "icms_st", "ipi", "total")}
+    return fields

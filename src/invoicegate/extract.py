@@ -1,7 +1,9 @@
 """Turn a PDF or a picture into an Invoice with a vision model behind an OpenAI-style API."""
 
 import base64
+import hashlib
 import io
+import json
 import time
 from dataclasses import dataclass
 
@@ -46,25 +48,26 @@ class Reading:
     problem: str | None
     raw: str  # the provider's answer, kept to grade again without new calls
     seconds: float
+    answered: bool  # False when the server failed, which says nothing about the model
     input_tokens: int | None = None
     output_tokens: int | None = None
 
 
-def open_image(data: bytes) -> Image.Image:
-    """The page as a picture, upright and at most MAX_SIDE long."""
+def open_image(data: bytes, max_side: int = MAX_SIDE) -> Image.Image:
+    """The page as a picture, upright and at most max_side long."""
     try:
         if data.startswith(b"%PDF"):
             pdf = pypdfium2.PdfDocument(data)
             if len(pdf) != 1:
                 raise Unsupported(f"the PDF has {len(pdf)} pages; only one is supported")
             page = pdf[0]
-            image = page.render(scale=MAX_SIDE / max(page.get_size())).to_pil()
+            image = page.render(scale=max_side / max(page.get_size())).to_pil()
         else:
             image = ImageOps.exif_transpose(Image.open(io.BytesIO(data), formats=["JPEG", "PNG"]))
         image = image.convert("RGB")
     except (pypdfium2.PdfiumError, UnidentifiedImageError, OSError, Image.DecompressionBombError) as e:
         raise Unsupported(f"not a readable PDF, JPEG or PNG ({type(e).__name__})") from e
-    image.thumbnail((MAX_SIDE, MAX_SIDE))
+    image.thumbnail((max_side, max_side))
     return image
 
 
@@ -95,24 +98,41 @@ def build_request(model: str, image: Image.Image) -> dict:
     }
 
 
-def read(client: httpx2.Client, model: str, data: bytes) -> Reading:
-    """One attempt. A bad answer or a provider failure gives a Reading with a problem."""
-    request = build_request(model, open_image(data))
-    clock, raw = time.perf_counter(), ""
-    usage = {}
+def parse(raw: str) -> tuple[Invoice | None, str | None]:
+    """The invoice in a provider's answer, or the problem with it."""
     try:
-        response = client.post("chat/completions", json=request)
-        raw = response.text
-        response.raise_for_status()
-        body = response.json()
-        usage = body.get("usage") or {}
-        choice = body["choices"][0]
+        choice = json.loads(raw)["choices"][0]
         if choice.get("finish_reason") == "length":
-            raise ValueError("the answer was cut off")
-        invoice, problem = Invoice.model_validate_json(choice["message"]["content"] or ""), None
+            return None, "the answer was cut off"
+        return Invoice.model_validate_json(choice["message"]["content"] or ""), None
     except ValidationError as e:
-        invoice, problem = None, f"does not follow the schema ({e.error_count()} errors)"
-    except (httpx2.HTTPError, ValueError, LookupError, TypeError, AttributeError) as e:
-        invoice, problem = None, f"{type(e).__name__}: {e}"
-    return Reading(invoice, problem, raw, time.perf_counter() - clock,
+        return None, f"does not follow the schema ({e.error_count()} errors)"
+    except (ValueError, LookupError, TypeError, AttributeError) as e:
+        return None, f"unexpected answer ({type(e).__name__})"
+
+
+def read(client: httpx2.Client, model: str, data: bytes) -> Reading:
+    """Read the file, trying once more if the server fails or the answer is not usable."""
+    request, clock = build_request(model, open_image(data)), time.perf_counter()
+    for temperature in (0, 0.3):  # at 0 the same bad answer would come back
+        request["temperature"] = temperature
+        raw, usage, answered = "", {}, False
+        try:
+            response = client.post("chat/completions", json=request)
+            raw = response.text
+            response.raise_for_status()
+            answered = True
+            invoice, problem = parse(raw)
+        except httpx2.HTTPError as e:
+            invoice, problem = None, f"{type(e).__name__}: {e}"
+        if invoice:
+            usage = json.loads(raw).get("usage") or {}
+            break
+    return Reading(invoice, problem, raw, time.perf_counter() - clock, answered,
                    usage.get("prompt_tokens"), usage.get("completion_tokens"))
+
+
+def setup_id() -> str:
+    """Changes whenever the prompt, the schema or the way of cutting the page changes."""
+    parts = [PROMPT, Invoice.model_json_schema(), MAX_SIDE, TOP, BOTTOM, MAX_OUTPUT_TOKENS]
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:12]
